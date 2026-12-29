@@ -1,0 +1,4 @@
+Arabic letter recordings
+Source: https://github.com/razunatmohammed88-cyber/arabic-alphabet-audio (commit 43b01d1)
+License: MIT, (c) 2025 razunatmohammed88-cyber (LICENSE.txt)
+Speaker: not named. Changes: files renamed only.
