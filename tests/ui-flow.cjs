@@ -367,3 +367,16 @@ test('all seven lesson entry points pronounce the correct letters; scored questi
  }
  assert.equal(a.progress().passed.length,7);
 });
+
+test('Ta and To recordings are mutually reassigned after user listening feedback, without changing letter names',()=>{
+ const D=require('../data.js'),a=boot(null,null),voice=path.join(__dirname,'..','assets','voice');
+ const sources=JSON.parse(fs.readFileSync(path.join(voice,'sources.json'),'utf8'));
+ assert.equal(D.letters[2].char,'ت');assert.equal(D.letters[2].name,'Та');
+ assert.equal(D.letters[15].char,'ط');assert.equal(D.letters[15].name,'То');
+ assert.equal(sources[2].source_file,'16_taa.mp3');assert.equal(sources[15].source_file,'03_ta.mp3');
+ assert.equal(sources[2].output_sha256,'d4b7d515b7518e8442ce017dc4be2b28fe22f849b485174848078a72994805d6');
+ assert.equal(sources[15].output_sha256,'b620917415be8eeda9a909f488b73905b363533a4b3a34e9aaf093b5af08ef4f');
+ a.nav('alphabet');a.click('open-letter',{id:'2'});a.nav('alphabet');a.click('open-letter',{id:'15'});
+ assert.deepEqual(a.played,[a.clips[2],a.clips[15]]);
+ assert.notEqual(a.clips[2],a.clips[15]);
+});
