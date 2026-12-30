@@ -331,3 +331,39 @@ test('all 28 recorded names have original-file provenance and correct letter IDs
  assert.match(fs.readFileSync(path.join(voice,'CREDITS.txt'),'utf8'),/License: MIT/);assert.match(fs.readFileSync(path.join(voice,'LICENSE.txt'),'utf8'),/MIT License/);
  assert(sources[11].output_active_rms_dbfs-sources[11].input_active_rms_dbfs>4);assert(sources[12].output_active_rms_dbfs-sources[12].input_active_rms_dbfs>4);
 });
+
+test('lesson cards speak on opening, flip, arrow, jump and explicit replay without OS speech',()=>{
+ const D=require('../data.js'),a=boot(null,null);
+ a.click('lesson',{id:'0'});
+ assert.match(a.html(),/data-action="letter-hear"/);
+ assert.deepEqual(a.played,[a.clips[0]]);
+ a.click('flip');a.click('next');a.click('jump-card',{id:'3'});a.click('prev');a.click('letter-hear');
+ assert.deepEqual(a.played,[0,0,1,3,2,2].map(id=>a.clips[id]));
+ assert.deepEqual(a.heard(),[0,0,1,3,2,2].map(id=>D.letters[id].arabicName));
+ assert.equal(a.spoken.length,0);
+});
+test('child and adult lessons use the same recordings; muted train does not mute lessons',()=>{
+ const a=boot(null,null,true);
+ a.click('profile',{profile:'child'});a.click('train-game');a.click('train-mute');
+ a.nav('lessons');a.click('lesson',{id:'0'});
+ assert.deepEqual(a.played,[a.clips[0]]);
+ a.click('flip');assert.equal(a.played.length,1); // active clip isn't duplicated
+ a.click('next');assert.deepEqual(a.played,[a.clips[0],a.clips[1]]);
+ a.finishAudio();a.finishAudio();a.click('letter-hear');assert.deepEqual(a.played,[a.clips[0],a.clips[1],a.clips[1]]);
+ a.nav('home');a.finishAudio();a.click('profile',{profile:'adult'});
+ a.click('lesson',{id:'0'});assert.equal(a.played.at(-1),a.clips[0]);
+});
+test('all seven lesson entry points pronounce the correct letters; scored questions do not disclose the answer',()=>{
+ const D=require('../data.js'),a=boot(null,null);
+ for(const lesson of D.lessons){
+  const start=a.played.length;
+  a.click('lesson',{id:String(lesson.id)});
+  for(let i=0;i<4;i++){a.click('flip');if(i<3)a.click('next');}
+  assert.deepEqual(a.played.slice(start),lesson.letters.flatMap(id=>[a.clips[id],a.clips[id]]));
+  const before=a.played.length;a.click('start-quiz');
+  let ticks=0;
+  while(!a.progress().quiz.finished&&ticks++<150){const q=a.progress().quiz;if(!q.feedback)a.click('answer',{id:String(q.current.id)});a.click('quiz-next');}
+  assert.equal(a.progress().quiz.score,12);assert.equal(a.played.length,before);
+ }
+ assert.equal(a.progress().passed.length,7);
+});

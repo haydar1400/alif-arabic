@@ -84,7 +84,7 @@ function alphabet(){
 function openLesson(id){
  if(!E.unlocked(p,id))return;
  if(p.quiz&&!p.quiz.finished&&p.quiz.lesson===id){go('quiz');return;}
- study={ids:D.lessons[id].letters,index:0,back:false,seen:[],lesson:id,origin:'lessons'};go('study');
+ study={ids:D.lessons[id].letters,index:0,back:false,seen:[],lesson:id,origin:'lessons'};go('study');previewLetter(study.ids[0],true);
 }
 function openLetter(id){
  const ids=filter==='sun'||filter==='moon'?D.letters.filter(l=>l.group===filter).map(l=>l.id):D.letters.map(l=>l.id);
@@ -100,7 +100,7 @@ function studyPage(){
  '<span class="flashcard-banner '+l.group+'"><span class="card-kind">'+groupName(l.group)+'</span></span><span class="flashcard-content">'+
  (s.back?ar(l.char,'back-letter')+'<span class="name">'+l.name+'</span><span class="forms">'+form('initial','В начале')+form('medial','В середине')+form('final','В конце')+'</span>'+(!l.joinsNext?'<span class="join-note">Не соединяется со следующей буквой.</span>':'')+'<span class="front-hint">Нажмите, чтобы перевернуть</span>':ar(l.char,'big-letter')+'<span class="front-hint">'+icon('eye')+' Нажмите, чтобы открыть название и формы</span>')+'</span></button>'+
  '<div class="study-actions">'+btn(icon('back'),'prev','secondary','aria-label="Предыдущая буква" '+(s.index===0?'disabled':''))+btn(s.back?'Показать букву':'Перевернуть карточку','flip','secondary')+btn(icon('arrow'),'next','secondary','aria-label="Следующая буква" '+(end?'disabled':''))+'</div>'+
- (s.origin==='alphabet'?'<div class="study-audio-actions">'+btn('♪ Послушать букву','letter-hear','secondary','aria-label="Послушать букву '+l.name+'"')+'<p class="small" id="alphabet-voice" role="status"></p></div>':'')+
+ '<div class="study-audio-actions">'+btn('♪ Послушать букву','letter-hear','secondary','aria-label="Послушать букву '+l.name+'"')+'<p class="small" id="alphabet-voice" role="status"></p></div>'+
  (s.ids.length<=7?'<div class="study-jump">'+s.ids.map((id,i)=>'<button class="dot '+(i===s.index?'current':s.seen.includes(id)?'seen':'')+'" aria-label="Буква '+(i+1)+'" data-action="jump-card" data-id="'+i+'"></button>').join('')+'</div>':'')+
  (s.lesson!==null?'<div class="study-bottom">'+btn('Начать тест · 12 вопросов '+icon('arrow'),'start-quiz','block',ready?'':'disabled')+(!ready?'<p class="small" style="text-align:center;margin-top:8px">Переверните все четыре карточки, чтобы начать тест.</p>':'')+'</div>':'')+'</section>';
 }
@@ -108,12 +108,12 @@ function flip(){
  study.back=!study.back;if(study.back){const id=study.ids[study.index];if(!study.seen.includes(id))study.seen.push(id);E.markDay(p);save();}
  render();
  $('.flashcard')?.classList?.add('is-flipping');
- if(study.origin==='alphabet')previewLetter(study.ids[study.index],true);
+ previewLetter(study.ids[study.index],true);
 }
 function changeStudyIndex(index){
  const next=Math.min(study.ids.length-1,Math.max(0,index)),changed=next!==study.index;
  study.index=next;study.back=false;render();
- if(changed&&study.origin==='alphabet')previewLetter(study.ids[study.index],true);
+ if(changed)previewLetter(study.ids[study.index],true);
 }
 function requestQuiz(lesson){
  if(p.quiz&&!p.quiz.finished){
@@ -221,7 +221,7 @@ function finishSpeech(serial,message=''){
  if(serial!==speechSerial||!speechBusy)return;
  speechBusy=false;speechCurrentId=null;voiceStatus=message;
  if(view==='train')updateTrainStatus();
- else if(view==='study'&&study?.origin==='alphabet'){const status=$('#alphabet-voice');if(status)status.textContent=message;}
+ else if(view==='study'&&study){const status=$('#alphabet-voice');if(status)status.textContent=message;}
  playNextLetter();
  syncTrainSound();
 }
@@ -339,7 +339,7 @@ function sayLetter(id){
  if(!trainSound)return;
  speechQueue.push(id);playNextLetter();
 }
-/* Alphabet previews are interruptible, unlike the train's ordered speech queue.
+/* Alphabet and lesson previews are interruptible, unlike the train's ordered speech queue.
    A short dwell prevents a sequence of sounds while the pointer crosses the grid. */
 const ALPHABET_HOVER_MS=140;
 function cancelAlphabetHover(){
@@ -348,7 +348,7 @@ function cancelAlphabetHover(){
 }
 function previewLetter(id,keepCurrent=false){
  cancelAlphabetHover();
- if((view!=='alphabet'&&!(view==='study'&&study?.origin==='alphabet'))||!D.letters[id])return;
+ if((view!=='alphabet'&&!(view==='study'&&study))||!D.letters[id])return;
  unlockTrainAudio(true);
  if(keepCurrent&&speechBusy&&speechCurrentId===id)return;
  stopSpeech();speechQueue.push(id);playNextLetter();
@@ -494,7 +494,7 @@ function handleAction(b){
  case 'open-letter':openLetter(id);break;
  case 'study-back':go(study.origin);break;
  case 'flip':flip();break;
- case 'letter-hear':if(view==='study'&&study?.origin==='alphabet')previewLetter(study.ids[study.index]);break;
+ case 'letter-hear':if(view==='study'&&study)previewLetter(study.ids[study.index]);break;
  case 'prev':case 'next':case 'jump-card':changeStudyIndex(a==='jump-card'?id:study.index+(a==='next'?1:-1));break;
  case 'start-quiz':requestQuiz(study.lesson);break;
  case 'answer':selectAnswer(id);break;
