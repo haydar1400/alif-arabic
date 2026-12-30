@@ -2,8 +2,8 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
-const sources=['data.js','engine.js','games.js','voice-data.js','train-audio.js','app.js'].map(x=>fs.readFileSync(path.join(__dirname,'..',x),'utf8'));
-function boot(previous=null,voices=[{lang:'ru-RU',localService:true},{lang:'ar-SA',localService:false},{lang:'ar-EG',localService:true},{lang:'ar-SA',localService:true}],holdAudio=false,failNative=false,nativeFullscreen=false){
+const sources=['data.js','engine.js','games.js','learning.js','voice-data.js','train-audio.js','app.js'].map(x=>fs.readFileSync(path.join(__dirname,'..',x),'utf8'));
+function boot(previous=null,voices=[{lang:'ru-RU',localService:true},{lang:'ar-SA',localService:false},{lang:'ar-EG',localService:true},{lang:'ar-SA',localService:true}],holdAudio=false,failNative=false,nativeFullscreen=false,mobile=false){
  const nodes={},handlers={},state={data:previous};
  function node(s){
   if(nodes[s])return nodes[s];
@@ -27,6 +27,8 @@ function boot(previous=null,voices=[{lang:'ru-RU',localService:true},{lang:'ar-S
   this.play=()=>{this.paused=false;if(isEngine)soundEvents.push({kind:'engine-start',muted:this.muted});else{soundEvents.push({kind:'letter',muted:engine?.muted??true});played.push(url);finish(()=>this.onended?.());}return Promise.resolve();};
   this.pause=()=>{this.paused=true;if(isEngine)soundEvents.push({kind:'engine-stop'});};
  };ctx.window=ctx;
+ if(mobile){ctx.innerWidth=390;ctx.innerHeight=844;ctx.matchMedia=q=>({matches:q.includes('pointer: coarse')||q.includes('prefers-reduced-motion')});}
+ ctx.addEventListener=(type,fn)=>handlers['window:'+type]=fn;
  vm.createContext(ctx);for(const s of sources)vm.runInContext(s,ctx);
  const heard=()=>played.map(url=>{const id=Object.keys(ctx.ALIF_VOICE_CLIPS).find(k=>ctx.ALIF_VOICE_CLIPS[k]===url);assert.notEqual(id,undefined);return ctx.ALIF_DATA.letters[Number(id)].arabicName;});
  const click=(action,attrs={})=>handlers.click({target:{closest:()=>({dataset:{action,...attrs},disabled:false})}});
@@ -35,7 +37,8 @@ function boot(previous=null,voices=[{lang:'ru-RU',localService:true},{lang:'ar-S
  const tickTrain=()=>{const t=[...timers.entries()].find(([,v])=>v.ms===420);assert(t,'Train should keep moving');timers.delete(t[0]);t[1].fn();};
  const hasHoverTimer=()=>[...timers.values()].some(t=>t.ms===140);
  const runHover=()=>{const t=[...timers.entries()].find(([,v])=>v.ms===140);assert(t,'Expected alphabet hover timer');timers.delete(t[0]);t[1].fn();};
- return {heard,hasHoverTimer,runHover,click,nav,html:()=>node('#main').innerHTML,progress:()=>JSON.parse(state.data),state,handlers,node,spoken,utterances,played,document,soundEvents,engine:()=>engine,loop:ctx.ALIF_TRAIN_LOOP,clips:ctx.ALIF_VOICE_CLIPS,hasTrainTimer,tickTrain,finishAudio:()=>pendingAudio.shift()?.(),pendingAudio};
+ const runWheel=()=>{const t=[...timers.entries()].find(([,v])=>v.ms===3030||v.ms===60);assert(t,'Expected wheel spin timer');timers.delete(t[0]);t[1].fn();};
+ return {ctx,runWheel,heard,hasHoverTimer,runHover,click,nav,html:()=>node('#main').innerHTML,progress:()=>JSON.parse(state.data),state,handlers,node,spoken,utterances,played,document,soundEvents,engine:()=>engine,loop:ctx.ALIF_TRAIN_LOOP,clips:ctx.ALIF_VOICE_CLIPS,hasTrainTimer,tickTrain,finishAudio:()=>pendingAudio.shift()?.(),pendingAudio};
 }
 function coords(a,kind){
  const grid=a.node('#train-grid').innerHTML;
@@ -379,4 +382,35 @@ test('Ta and To recordings are mutually reassigned after user listening feedback
  a.nav('alphabet');a.click('open-letter',{id:'2'});a.nav('alphabet');a.click('open-letter',{id:'15'});
  assert.deepEqual(a.played,[a.clips[2],a.clips[15]]);
  assert.notEqual(a.clips[2],a.clips[15]);
+});
+
+
+test('v1.1 details and 8-mark workshop: audio uses Arabic system voice, no voice shows fallback',()=>{
+ const a=boot();a.nav('alphabet');a.click('open-letter',{id:'2'});assert.match(a.html(),/Подробнее о букве/);assert.match(a.html(),/Две точки сверху/);
+ a.click('vowel-open',{id:'2',mark:'0'});assert.match(a.html(),/تَ/);
+ for(let i=0;i<8;i++){a.click('vowel-mark',{id:String(i)});assert.match(a.html(),/vowel-big/);}
+ a.click('vowel-mark',{id:'4'});a.click('vowel-shadda',{id:'1'});assert.match(a.html(),/تِّ/);
+ a.click('vowel-hear');assert.equal(a.spoken.at(-1),'أَتِّ');
+ a.handlers.change({target:{id:'vowel-letter',value:'0'}});assert.match(a.html(),/إِّ/);
+ const b=boot(null,null);b.click('vowel-open',{id:'1'});b.click('vowel-hear');assert.match(b.node('#reading-status').textContent,/Арабский голос недоступен/);
+});
+test('v1.1 wheel: animation timer, all modes, grading once, separate persistence, resume desktop fullscreen',()=>{
+ let a=boot();a.click('wheel-game');assert.match(a.html(),/Колесо знаний/);
+ for(const mode of ['letters','vowels','forms','words']){
+  a.click('wheel-mode',{value:mode});a.click('wheel-spin');assert.match(a.node('#wheel-panel').innerHTML,/Колесо вращается/);
+  a.click('wheel-reveal');assert.match(a.node('#wheel-panel').innerHTML,/Колесо вращается/);
+  a.runWheel();assert.match(a.node('#wheel-panel').innerHTML,/Проверить ответ/);
+  a.click('wheel-reveal');assert.match(a.node('#wheel-panel').innerHTML,/Правильно/);
+  a.click('wheel-grade',{value:mode==='letters'?'yes':'no'});a.click('wheel-grade',{value:'yes'});
+ }
+ assert.equal(a.progress().wheel.total,4);assert.equal(a.progress().wheel.correct,1);assert.equal(a.progress().passed.length,0);
+ a.click('wheel-fullscreen');assert(a.node('#wheel-arena').classes.has('wheel-expanded'));a.handlers.keydown({key:'Escape',preventDefault(){}});assert(!a.node('#wheel-arena').classes.has('wheel-expanded'));
+ a=boot(a.state.data);a.nav('progress');assert.match(a.html(),/Верных ответов: 1 \/ 4/);
+});
+test('v1.1 mobile opens both games automatically, train is landscape guarded and has 72 cells',()=>{
+ const a=boot(null,null,false,false,false,true);a.click('wheel-game');assert(a.node('#wheel-arena').classes.has('wheel-expanded'));a.click('wheel-fullscreen');assert.match(a.html(),/Практика/);
+ a.click('profile',{profile:'child'});a.click('train-game');assert(a.node('#train-arena').classes.has('train-expanded'));assert.match(a.html(),/Поверните телефон/);assert.equal((a.html().match(/class="train-cell /g)||[]).length,5);
+ assert.equal((a.html().match(/class="train-cell/g)||[]).length,72);
+ a.click('train-toggle');assert(!a.hasTrainTimer());a.ctx.innerWidth=844;a.ctx.innerHeight=390;a.click('train-toggle');assert(a.hasTrainTimer());
+ a.ctx.innerWidth=390;a.ctx.innerHeight=844;a.handlers['window:resize']();assert(!a.hasTrainTimer());a.click('train-fullscreen');assert.match(a.html(),/Практика/);assert(!a.node('body').classes.has('train-expanded-body'));
 });

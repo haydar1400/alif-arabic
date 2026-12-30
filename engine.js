@@ -5,7 +5,7 @@
   const KEY='alif.nurtech.v1';
   const validId=x=>Number.isInteger(x)&&x>=0&&x<28;
   const num=x=>Number.isSafeInteger(x)&&x>=0?x:0;
-  const blank=()=>({version:1,profile:"adult",passed:[],stats:D.letters.map(()=>({correct:0,wrong:0,streak:0})),days:[],quiz:null});
+  const blank=()=>({version:1,profile:"adult",passed:[],stats:D.letters.map(()=>({correct:0,wrong:0,streak:0})),days:[],quiz:null,wheel:{correct:0,total:0,best:0,run:0,errors:{}}});
   const validDay=s=>{if(typeof s!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(s))return false;const [y,m,d]=s.split('-').map(Number);const date=new Date(y,m-1,d,12);return date.getFullYear()===y&&date.getMonth()===m-1&&date.getDate()===d;};
   const dayKey=(date=new Date())=>[date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
   function streakDays(days,now=new Date()){
@@ -22,6 +22,13 @@
     if(Array.isArray(raw.stats)) p.stats=p.stats.map((_,i)=>{const s=raw.stats[i]||{};return {correct:num(s.correct),wrong:num(s.wrong),streak:Math.min(num(s.streak),num(s.correct))};});
     if(Array.isArray(raw.days))p.days=[...new Set(raw.days.filter(validDay))].sort();
     if(validQuiz(raw.quiz,p))p.quiz=raw.quiz;
+    const w=raw.wheel;
+    if(w&&typeof w==='object'){
+      p.wheel.total=num(w.total);p.wheel.correct=Math.min(num(w.correct),p.wheel.total);p.wheel.best=Math.min(num(w.best),p.wheel.correct);p.wheel.run=Math.min(num(w.run),p.wheel.best);
+      for(const mode of ['letters','vowels','forms','words']){
+        const values=w.errors?.[mode];if(Array.isArray(values))p.wheel.errors[mode]=Array.from({length:mode==='words'?10:28},(_,i)=>Math.min(4,num(values[i])));
+      }
+    }
     return p;
   }
   function load(storage){try{return sanitize(JSON.parse(storage.getItem(KEY)));}catch{return blank();}}
@@ -118,3 +125,4 @@
   const api={KEY,blank,sanitize,load,store,dayKey,streakDays,markDay,answer,difficult,difficultIds,known,unlocked,shuffle,choices,createQuiz,submit,nextQuestion,finishEarly};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.ALIF_ENGINE=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
+

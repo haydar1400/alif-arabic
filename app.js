@@ -1,6 +1,6 @@
 (function(){
 'use strict';
-const D=window.ALIF_DATA,E=window.ALIF_ENGINE,G=window.ALIF_GAMES,$=s=>document.querySelector(s),main=$('#main');
+const D=window.ALIF_DATA,E=window.ALIF_ENGINE,G=window.ALIF_GAMES,L=window.ALIF_LEARNING,$=s=>document.querySelector(s),main=$('#main');
 let storage=null;try{storage=window.localStorage;}catch{}
 let p=E.load(storage),storageOK=true,view='home',filter='all',study=null,exercise=null,wordRevealed=new Set(),toastTimer;
 const paths={
@@ -33,12 +33,14 @@ const btn=(label,action,cls='',attrs='')=>'<button class="btn '+cls+'" data-acti
 function trainLaunch(){
  return '<button class="btn secondary train-launch" data-action="train-game" aria-label="Играть в паровозик"><span class="train-launch-inner"><span class="train-launch-face train-launch-front" aria-hidden="true">Играть в паровозик '+icon('arrow')+'</span><span class="train-launch-face train-launch-back" aria-hidden="true"><span class="launch-wagon"></span><span class="launch-engine"></span></span></span></button>';
 }
-const actualPage=()=>view==='study'||view==='quiz'?'lessons':view==='words'||view==='exercise'||view==='trace'||view==='train'||view==='forms'?'practice':view;
+const actualPage=()=>view==='study'||view==='quiz'?'lessons':view==='words'||view==='exercise'||view==='trace'||view==='train'||view==='forms'||view==='wheel'||view==='vowels'?'practice':view;
 const navs=[['home','home','Главная'],['lessons','book','Уроки'],['alphabet','grid','Алфавит'],['practice','target','Практика'],['progress','chart','Прогресс']];
 function save(){storageOK=E.store(storage,p);return storageOK;}
 function toast(msg){const t=$('#toast');t.textContent=msg;t.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>{t.hidden=true;},3200);}
 function go(v){
  cancelAlphabetHover();
+ if(view!==v)stopReading();
+ if(view==='wheel'&&v!=='wheel'){cancelWheelSpin();stopSpeech();setWheelExpanded(false);}
  if(view==='train'&&v!=='train'){pauseTrain();stopSpeech();exitTrainFullscreen();}
  else if(view!==v&&(view==='alphabet'||view==='study')&&!(view==='alphabet'&&v==='study'))stopSpeech();
  view=v;if(v==='alphabet')unlockTrainAudio(true);render(true);
@@ -69,7 +71,7 @@ function modeSwitch(){
 }
 function home(){
  const next=Math.min(p.passed.length,6),done=p.passed.length===7,active=p.quiz&&!p.quiz.finished;
- return modeSwitch()+'<section class="hero"><div class="hero-copy"><h1>Арабский <span>с первой буквы</span></h1><p>Освойте алфавит в семь коротких уроков. Запоминайте формы букв, проверяйте себя и возвращайтесь к трудным буквам в своём темпе.</p><div class="hero-actions">'+btn(icon('book')+(active?'Продолжить тест':done?'Повторить уроки':p.passed.length?'Продолжить урок '+(next+1):'Начать первый урок'),active?'resume':done?'all-lessons':'lesson','',active||done?'':'data-id="'+next+'"')+(p.profile==='child'?trainLaunch():btn('Все буквы '+icon('arrow'),'all-alpha','secondary'))+'</div></div><div class="hero-art">'+celestial('sun',12)+celestial('moon',20)+'</div></section>'+stats()+
+ return modeSwitch()+'<section class="hero"><div class="hero-copy"><h1>Арабский <span>с первой буквы</span></h1><p>Освойте алфавит в семь коротких уроков. Запоминайте формы букв, проверяйте себя и возвращайтесь к трудным буквам в своём темпе.</p><div class="hero-actions">'+btn(icon('book')+(active?'Продолжить тест':done?'Повторить уроки':p.passed.length?'Продолжить урок '+(next+1):'Начать первый урок'),active?'resume':done?'all-lessons':'lesson','',active||done?'':'data-id="'+next+'"')+(p.profile==='child'?trainLaunch():btn('Колесо знаний '+icon('arrow'),'wheel-game','secondary'))+'</div></div><div class="hero-art">'+celestial('sun',12)+celestial('moon',20)+'</div></section>'+stats()+
  '<section class="section"><div class="section-head"><div><h2>Ваш путь обучения</h2><p>Для нового урока нужно набрать 10 из 12.</p></div><button class="link" data-nav="lessons">Все 7 '+icon('arrow')+'</button></div>'+lessonGrid(false)+'</section>'+
  '<section class="section"><div class="section-head"><div><h2>Дополнительная практика</h2><p>Закрепляйте буквы в своём темпе.</p></div><button class="link" data-nav="practice">Открыть '+icon('arrow')+'</button></div>'+practiceTiles(true)+'</section>';
 }
@@ -102,15 +104,17 @@ function studyPage(){
  '<div class="study-actions">'+btn(icon('back'),'prev','secondary','aria-label="Предыдущая буква" '+(s.index===0?'disabled':''))+btn(s.back?'Показать букву':'Перевернуть карточку','flip','secondary')+btn(icon('arrow'),'next','secondary','aria-label="Следующая буква" '+(end?'disabled':''))+'</div>'+
  '<div class="study-audio-actions">'+btn('♪ Послушать букву','letter-hear','secondary','aria-label="Послушать букву '+l.name+'"')+'<p class="small" id="alphabet-voice" role="status"></p></div>'+
  (s.ids.length<=7?'<div class="study-jump">'+s.ids.map((id,i)=>'<button class="dot '+(i===s.index?'current':s.seen.includes(id)?'seen':'')+'" aria-label="Буква '+(i+1)+'" data-action="jump-card" data-id="'+i+'"></button>').join('')+'</div>':'')+
- (s.lesson!==null?'<div class="study-bottom">'+btn('Начать тест · 12 вопросов '+icon('arrow'),'start-quiz','block',ready?'':'disabled')+(!ready?'<p class="small" style="text-align:center;margin-top:8px">Переверните все четыре карточки, чтобы начать тест.</p>':'')+'</div>':'')+'</section>';
+ (s.lesson!==null?'<div class="study-bottom">'+btn('Начать тест · 12 вопросов '+icon('arrow'),'start-quiz','block',ready?'':'disabled')+(!ready?'<p class="small" style="text-align:center;margin-top:8px">Переверните все четыре карточки, чтобы начать тест.</p>':'')+'</div>':'')+letterDetails(l)+'</section>';
 }
 function flip(){
+ stopReading();
  study.back=!study.back;if(study.back){const id=study.ids[study.index];if(!study.seen.includes(id))study.seen.push(id);E.markDay(p);save();}
  render();
  $('.flashcard')?.classList?.add('is-flipping');
  previewLetter(study.ids[study.index],true);
 }
 function changeStudyIndex(index){
+ stopReading();
  const next=Math.min(study.ids.length-1,Math.max(0,index)),changed=next!==study.index;
  study.index=next;study.back=false;render();
  if(changed)previewLetter(study.ids[study.index],true);
@@ -146,22 +150,23 @@ function resultPage(q){
 function practiceTiles(short=false){
  const difficult=E.difficultIds(p).length,unlocked=p.passed.length===7;
  const cards=[
-  ...(p.profile==='child'? [['target','Паровозик — собери буквы','Паровозик с вагончиками собирает буквы. Слушай названия и отправляйся дальше.','train-game','Играть',false]]:[['book','Узнай форму','Распознавайте арабские буквы в начале, середине и конце слова: 12 заданий в своём темпе.','forms-game','Начать',false]]),
+  ...(p.profile==='child'? [['target','Паровозик — собери буквы','Паровозик с вагончиками собирает буквы. Слушай названия и отправляйся дальше.','train-game','Играть',false]]:[['target','Колесо знаний','Вращайте колесо, произнесите букву, сочетание или слово и проверьте себя.','wheel-game','Играть',false],['book','Узнай форму','Распознавайте арабские буквы в начале, середине и конце слова: 12 заданий в своём темпе.','forms-game','Начать',false]]),
+  ['book','Огласовки','Выбирайте букву и знак из восьми вариантов; тренируйте чтение.','vowel-open','Открыть',false],
   ['refresh','Повторить трудные',difficult?difficult+' букв требуют закрепления.':'Ошибки из тестов появятся здесь.','repeat',difficult?'Повторить':'Нет трудных букв',!difficult],
   ['sun','Солнце или Луна?','Определите, к какой группе относится буква.','group-game','Начать',false],
   ['pen','Написание букв','Обводите образец пальцем или мышью.','trace','Обводить',false],
   ['book','Первые 10 слов',unlocked?'Соединённые буквы, разбор и перевод.':'После прохождения всех семи уроков.','words',unlocked?'Открыть':'Закрыто',!unlocked],
   ['target','Найди букву в слове',unlocked?'Выберите нужную букву в составе слова.':'Открывается после седьмого урока.','find-game',unlocked?'Начать':'Закрыто',!unlocked]
  ];
- return '<div class="practice-grid">'+cards.slice(0,short?2:cards.length).map(([i,title,desc,act,label,disabled])=>'<section class="panel practice-card"><span class="stat-icon">'+icon(i)+'</span><h3>'+title+'</h3><p>'+desc+'</p>'+(act==='train-game'?trainLaunch():btn(disabled?icon('lock')+' '+label:label+' '+icon('arrow'),act,'secondary',disabled?'disabled':''))+'</section>').join('')+'</div>';
+ return '<div class="practice-grid">'+cards.slice(0,short?3:cards.length).map(([i,title,desc,act,label,disabled])=>'<section class="panel practice-card"><span class="stat-icon">'+icon(i)+'</span><h3>'+title+'</h3><p>'+desc+'</p>'+(act==='train-game'?trainLaunch():btn(disabled?icon('lock')+' '+label:label+' '+icon('arrow'),act,'secondary',disabled?'disabled':''))+'</section>').join('')+'</div>';
 }
 function practice(){return pageHead('Практика',p.profile==='child'?'Играй, слушай названия и запоминай буквы.':'Повторяйте трудные буквы и закрепляйте знания с помощью упражнений.')+modeSwitch()+practiceTiles();}
 function wordsPage(){
  if(p.passed.length!==7)return practice();
  return pageHead('Первые слова','Слово целиком читается справа налево. Нажмите, чтобы увидеть перевод.',btn(icon('back')+' Практика','goto-practice','secondary'))+
- '<div class="word-list">'+D.words.map(w=>'<article class="panel word-card">'+ar(w.text,'word-text')+'<div class="word-parts ar" lang="ar" dir="rtl">'+w.parts.map(c=>'<span class="part" lang="ar" dir="rtl">'+c+'</span>').join('')+'</div>'+
+ '<div class="word-list">'+D.words.map(w=>'<article class="panel word-card" aria-label="'+w.text+'">'+ar(L.vocalWords[w.id].text,'word-text')+'<div class="word-parts ar" lang="ar" dir="rtl">'+w.parts.map(c=>'<span class="part" lang="ar" dir="rtl">'+c+'</span>').join('')+'</div>'+
  (w.parts.includes('ء')?'<p class="small">ء — хамза, особый знак письма.</p>':w.parts.includes('ة')?'<p class="small">ة — та марбута, особая письменная форма.</p>':'')+
- '<div class="translation">'+(wordRevealed.has(w.id)?w.translation:'—')+'</div>'+btn(wordRevealed.has(w.id)?'Скрыть перевод':'Показать перевод','word-reveal','secondary','data-id="'+w.id+'"')+'</article>').join('')+'</div>';
+ '<div class="translation">'+(wordRevealed.has(w.id)?w.translation+' · '+L.vocalWords[w.id].reading:'—')+'</div>'+btn(wordRevealed.has(w.id)?'Скрыть перевод':'Показать перевод','word-reveal','secondary','data-id="'+w.id+'"')+'</article>').join('')+'</div>';
 }
 function startExercise(type){
  if(type==='find'&&p.passed.length!==7)return;
@@ -199,6 +204,111 @@ function bindCanvas(){
  const end=e=>{if(e.pointerId!==pointer)return;drawing=false;pointer=null;if(traceHasInk){E.markDay(p);save();updateNav();}};
  c.addEventListener('pointerup',end);c.addEventListener('pointercancel',end);traceHasInk=false;
 }
+/* Expanded learning cards, vowel workshop and adult Wheel of Knowledge. */
+let vowelId=1,vowelMark=0,shaddaVowel=0,vowelVoiceSerial=0,vowelVoiceTimer=null;
+const learnerMobile=()=>!!window.matchMedia?.('(pointer: coarse) and (hover: none)')?.matches && Math.min(window.innerWidth,window.innerHeight)<=900;
+const portrait=()=>window.innerHeight>window.innerWidth;
+function stopReading(){
+ vowelVoiceSerial++;if(vowelVoiceTimer!==null){clearTimeout(vowelVoiceTimer);vowelVoiceTimer=null;}
+ try{window.speechSynthesis?.cancel();}catch{}
+}
+function voiceMessage(text){const node=$('#reading-status');if(node)node.textContent=text;}
+function speakReading(text){
+ stopReading();stopSpeech();
+ const synth=window.speechSynthesis;
+ const voices=synth?.getVoices?.()||[],voice=voices.find(v=>/^ar(?:-|$)/i.test(v.lang)&&v.localService)||voices.find(v=>/^ar(?:-|$)/i.test(v.lang));
+ if(!voice||!window.SpeechSynthesisUtterance){voiceMessage('Арабский голос недоступен. Добавьте арабский голос в настройках устройства; письменная подсказка доступна всегда.');return;}
+ try{
+  const u=new window.SpeechSynthesisUtterance(text),serial=vowelVoiceSerial;
+  u.lang=voice.lang;u.voice=voice;u.rate=.83;
+  voiceMessage('Системное озвучивание…');
+  const done=msg=>{if(serial===vowelVoiceSerial){if(vowelVoiceTimer!==null){clearTimeout(vowelVoiceTimer);vowelVoiceTimer=null;}voiceMessage(msg);}};
+  u.onend=()=>done('Сравните с письменным образцом.');u.onerror=()=>done('Голос недоступен. Используйте письменную подсказку.');
+  vowelVoiceTimer=setTimeout(()=>{if(serial===vowelVoiceSerial){stopReading();voiceMessage('Не удалось воспроизвести системный голос.');}},12000);
+  synth.speak(u);
+ }catch{voiceMessage('Не удалось воспроизвести системный голос.');}
+}
+function letterDetails(l){
+ const n=L.notes[l.id],v=[0,1,2].map(i=>{const s=L.syllable(l.id,i);return '<button class="vowel-mini" data-action="vowel-open" data-id="'+l.id+'" data-mark="'+i+'">'+ar(s.glyph)+'<small>'+L.marks[i].name+'</small></button>'}).join('');
+ return '<section class="panel letter-details"><details><summary>Подробнее о букве '+ar(l.char)+'</summary><div class="detail-body"><div class="letter-info-title">'+ar(l.arabicName)+'<strong>'+l.name+' · '+groupName(l.group)+'</strong></div><h3>Как произносить</h3><p>'+n.articulation+'</p><p class="small">'+n.tip+'</p><h3>Формы написания</h3><div class="detail-forms">'+[['isolated','Отдельно'],['initial','Начало'],['medial','Середина'],['final','Конец']].map(([k,label])=>'<div>'+ar(l.forms[k])+'<small>'+label+'</small></div>').join('')+'</div>'+(!l.joinsNext?'<p class="small">Не соединяется со следующей буквой; средняя форма возможна только как конечная часть соединения.</p>':'')+'<h3>С огласовками</h3><div class="vowel-mini-row">'+v+'</div><h3>Пример слова</h3><div class="example-line">'+ar(n.word)+'<span>'+n.translation+'</span>'+btn('♪ Слово','detail-word-audio','secondary','data-id="'+l.id+'"')+'</div><p class="small" id="reading-status" role="status"></p><p class="small">'+(l.group==='sun'?'Солнечная: лям определённого артикля ال не произносится отдельно, следующий согласный удваивается.':'Лунная: лям определённого артикля ال произносится.')+'</p></div></details></section>';
+}
+function vowelsPage(){
+ const l=D.letters[vowelId],s=L.syllable(vowelId,vowelMark,shaddaVowel),m=s.mark;
+ return pageHead('Огласовки','Выберите букву и знак, произнесите сочетание и сравните с образцом.',btn(icon('back')+' Практика','goto-practice','secondary'))+
+ '<div class="vowel-workshop"><section class="panel vowel-work-controls"><label for="vowel-letter">Буква</label><select id="vowel-letter">'+D.letters.map(a=>'<option value="'+a.id+'" '+(a.id===vowelId?'selected':'')+'>'+a.char+' — '+a.name+'</option>').join('')+'</select><h2>Выберите знак</h2><div class="mark-grid">'+L.marks.map((a,i)=>'<button class="mark-btn '+(i===vowelMark?'active':'')+'" data-action="vowel-mark" data-id="'+i+'" aria-pressed="'+(i===vowelMark)+'">'+ar('◌'+a.sign)+'<span>'+a.name+'</span></button>').join('')+'</div>'+
+ (vowelMark===4?'<label>Гласный после удвоения</label><div class="mark-grid shadda-grid">'+L.marks.slice(0,3).map((a,i)=>'<button class="mark-btn '+(i===shaddaVowel?'active':'')+'" data-action="vowel-shadda" data-id="'+i+'" aria-pressed="'+(i===shaddaVowel)+'">'+ar('◌'+a.sign)+'<span>'+a.name+'</span></button>').join('')+'</div>':'')+'</section>'+
+ '<section class="panel vowel-result"><div class="vowel-display '+l.group+'"><span>'+l.name+' · '+m.name+'</span>'+ar(s.glyph,'vowel-big')+'<strong>Чтение: '+s.reading+'</strong></div><h2>'+m.name+'</h2><p>'+m.rule+'</p>'+(vowelMark===3||vowelMark===4?'<p>Сочетание для чтения: '+ar(s.context)+'</p>':'')+(vowelId===0?'<p class="small">Для коротких гласных показана хамза на алифе (أ / إ), а не голый алиф долготы.</p>':'')+'<div class="vowel-example"><span>Пример</span>'+ar(s.example)+'</div>'+btn('♪ '+(vowelMark>=5?'Послушать пример':'Послушать сочетание'),'vowel-hear','block')+'<p class="small">Системный арабский голос. Латинская запись — только ориентир: ḥ/ʿ — глоточные, ṣ/ḍ/ṭ/ẓ — тяжёлые, th/dh — межзубные. Системный голос может читать окончания неявно.</p><p class="small" id="reading-status" role="status"></p></section></div>';
+}
+const wheelModes=[['letters','Алфавит'],['vowels','Огласовки'],['forms','Формы'],['words','Слова']];
+let wheel={mode:'letters',index:-1,rotation:0,phase:'ready',question:null,sound:true},wheelTimer=null,wheelClickTimer=null,wheelExpanded=false,wheelNative=false,wheelAudio=null;
+const wheelCount=()=>wheel.mode==='words'?10:28;
+function wheelSvg(){
+ const count=wheelCount(),r=152,c=180,step=360/count;
+ const point=(a,d)=>[c+Math.sin(a*Math.PI/180)*d,c-Math.cos(a*Math.PI/180)*d];
+ const segments=Array.from({length:count},(_,i)=>{
+ const a=point((i-.5)*step,r),b=point((i+.5)*step,r),t=point(i*step,127);
+ const label=wheel.mode==='words'?L.vocalWords[i].text:D.letters[i].char;
+ return '<path d="M180 180 L'+a.join(' ')+' A152 152 0 0 1 '+b.join(' ')+' Z" fill="'+(i%2?'#2d617d':'#1c523e')+'" stroke="#b88d55" stroke-width=".8"/><text x="'+t[0]+'" y="'+(t[1]+6)+'" class="wheel-label" font-size="'+(count===10?16:21)+'" text-anchor="middle" fill="#e1f3ff" transform="rotate('+i*step+' '+t[0]+' '+t[1]+')" lang="ar">'+label+'</text>';
+ }).join('');
+ return '<svg viewBox="0 0 360 360" class="wheel-svg" role="img" aria-label="Колесо случайных заданий"><defs><linearGradient id="wheel-metal" x2="1" y2="1"><stop stop-color="#f6ddb0"/><stop offset=".35" stop-color="#986d3a"/><stop offset=".65" stop-color="#eac995"/><stop offset="1" stop-color="#80603b"/></linearGradient><radialGradient id="wheel-center"><stop stop-color="#3d7967"/><stop offset="1" stop-color="#173d33"/></radialGradient></defs><circle cx="180" cy="180" r="172" fill="#102c28"/><circle cx="180" cy="180" r="166" fill="url(#wheel-metal)"/><circle cx="180" cy="180" r="156" fill="#1a3b33"/><g id="wheel-rotor" style="transform:rotate('+wheel.rotation+'deg)">'+segments+'</g><circle cx="180" cy="180" r="61" fill="url(#wheel-metal)"/><circle cx="180" cy="180" r="56" fill="url(#wheel-center)"/><text x="180" y="188" text-anchor="middle" fill="#f3d9aa" font-size="24" font-weight="700">ALIF</text><path d="M165 4 H195 L180 40 Z" fill="url(#wheel-metal)" stroke="#fff1d2" stroke-width="1.5"/></svg>';
+}
+function wheelQuestionMarkup(){
+ const q=wheel.question,w=p.wheel;
+ let content='<p class="wheel-instruction">Вращайте колесо: случайное задание появится здесь.</p><div class="wheel-symbol">✦</div>';
+ if(wheel.phase==='spinning')content='<p class="wheel-instruction" role="status">Колесо вращается…</p><div class="wheel-symbol">✦</div>';
+ else if(q){content='<p class="wheel-instruction">'+(wheel.mode==='letters'?'Назовите букву':wheel.mode==='forms'?'Узнайте букву по её форме':wheel.mode==='words'?'Прочитайте слово вслух':'Прочитайте сочетание вслух')+'</p>'+ar(q.glyph,'wheel-prompt')+
+ (wheel.phase==='question'?btn('Проверить ответ','wheel-reveal','block'):'<div class="wheel-answer" role="status"><strong>'+q.answer+'</strong>'+(q.example?'<span>Пример для озвучивания: '+ar(q.example)+'</span>':'')+btn('♪ Послушать','wheel-hear','secondary block')+'<p class="small" id="reading-status" role="status"></p></div>'+
+ (wheel.phase==='answer'?'<div class="wheel-grade">'+btn('✓ Правильно','wheel-grade','block','data-value="yes"')+btn('Повторить','wheel-grade','secondary block','data-value="no"')+'</div>':'<p class="wheel-saved" role="status">Результат сохранён</p>'));}
+ return '<div class="wheel-stats"><span>Верно <strong>'+w.correct+'/'+w.total+'</strong></span><span>Серия <strong>'+w.run+'</strong></span><span>Рекорд <strong>'+w.best+'</strong></span></div><div class="wheel-task">'+content+'</div>'+btn('⟳ Вращать колесо','wheel-spin','block',wheel.phase==='ready'||wheel.phase==='graded'?'':'disabled')+'<p class="wheel-note">Самопроверка · без ставок и таймера. Ошибочные задания возвращаются чаще.</p>';
+}
+function wheelPage(){
+ return '<section id="wheel-arena" class="wheel-arena'+(wheelExpanded?' wheel-expanded':'')+'" aria-label="Колесо знаний"><header class="wheel-toolbar"><button class="btn secondary" data-action="goto-practice" aria-label="Выйти из колеса">'+icon('back')+' Выход</button><h1>Колесо знаний</h1><div><button class="btn secondary" data-action="wheel-sound" aria-pressed="'+wheel.sound+'">'+(wheel.sound?'♪ Звук':'Звук выкл.')+'</button><button id="wheel-fullscreen" class="btn secondary" data-action="wheel-fullscreen" aria-pressed="'+wheelExpanded+'">'+(wheelExpanded?(learnerMobile()?'⛶ Выход':'⛶ Свернуть'):'⛶ Полный экран')+'</button></div></header><div class="wheel-modes" role="group" aria-label="Уровень">'+wheelModes.map(([id,label])=>'<button class="wheel-mode '+(wheel.mode===id?'active':'')+'" data-action="wheel-mode" data-value="'+id+'" aria-pressed="'+(wheel.mode===id)+'">'+label+'</button>').join('')+'</div><div class="wheel-layout"><div id="wheel-visual">'+wheelSvg()+'</div><section id="wheel-panel" class="wheel-panel">'+wheelQuestionMarkup()+'</section></div></section>';
+}
+function updateWheel(){
+ const panel=$('#wheel-panel');if(panel)panel.innerHTML=wheelQuestionMarkup();
+}
+function cancelWheelSpin(){
+ if(wheelTimer!==null){clearTimeout(wheelTimer);wheelTimer=null;}
+ if(wheelClickTimer!==null){clearTimeout(wheelClickTimer);wheelClickTimer=null;}
+ if(wheel.phase==='spinning'){wheel.phase='ready';wheel.index=-1;wheel.question=null;wheel.rotation=0;}
+}
+function wheelTick(){
+ if(!wheel.sound||wheel.phase!=='spinning')return;
+ try{
+  const C=window.AudioContext||window.webkitAudioContext;if(C&&!wheelAudio)wheelAudio=new C();
+  if(wheelAudio?.state==='suspended')wheelAudio.resume().catch(()=>{});
+  if(wheelAudio){const o=wheelAudio.createOscillator(),g=wheelAudio.createGain(),t=wheelAudio.currentTime;o.type='triangle';o.frequency.setValueAtTime(330,t);o.frequency.exponentialRampToValueAtTime(95,t+.022);g.gain.setValueAtTime(.035,t);g.gain.exponentialRampToValueAtTime(.001,t+.035);o.connect(g);g.connect(wheelAudio.destination);o.start(t);o.stop(t+.04);}
+ }catch{}
+}
+function startWheel(){
+ if(view!=='wheel'){go('wheel');if(learnerMobile())setWheelExpanded(true);}
+}
+function setWheelExpanded(on){
+ const arena=$('#wheel-arena');if(!arena)return;
+ wheelExpanded=on;arena.classList.toggle('wheel-expanded',on);document.body.classList.toggle('wheel-expanded-body',on);
+ const b=$('#wheel-fullscreen');if(b){b.textContent=on?(learnerMobile()?'⛶ Выход':'⛶ Свернуть'):'⛶ Полный экран';b.setAttribute('aria-pressed',String(on));}
+ if(on){try{arena.requestFullscreen?.()?.catch(()=>{});}catch{}}
+ else{wheelNative=false;try{if(document.fullscreenElement===arena)document.exitFullscreen?.()?.catch(()=>{});}catch{}}
+}
+function wheelSpin(){
+ if(!['ready','graded'].includes(wheel.phase))return;
+ stopReading();stopSpeech();
+ const n=wheelCount(),index=L.pick(n,p.wheel.errors[wheel.mode]||[],wheel.index),step=360/n;
+ const target=(360-index*step)%360,delta=(target-wheel.rotation%360+360)%360;
+ wheel.rotation+=360*4+delta;wheel.index=index;wheel.phase='spinning';wheel.question=null;updateWheel();
+ const rotor=$('#wheel-rotor'),reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches,duration=reduced?30:3000;
+ if(rotor?.style){rotor.style.transition='transform '+duration+'ms cubic-bezier(.12,.79,.18,1)';rotor.style.transform='rotate('+wheel.rotation+'deg)';}
+ let tick=0;const clicks=()=>{wheelTick();if(wheel.phase==='spinning'&&++tick<18)wheelClickTimer=setTimeout(clicks,65+tick*tick*.85);};
+ if(!reduced&&wheel.sound)clicks();
+ wheelTimer=setTimeout(()=>{wheelTimer=null;if(view!=='wheel'||wheel.phase!=='spinning')return;wheel.phase='question';wheel.question=L.wheelQuestion(wheel.mode,index);updateWheel();},duration+30);
+}
+function gradeWheel(correct){
+ if(wheel.phase!=='answer')return;
+ const w=p.wheel,errors=w.errors[wheel.mode]||(w.errors[wheel.mode]=Array(wheelCount()).fill(0));
+ w.total++;if(correct){w.correct++;w.run++;w.best=Math.max(w.best,w.run);errors[wheel.index]=Math.max(0,errors[wheel.index]-1);}else{w.run=0;errors[wheel.index]=Math.min(4,errors[wheel.index]+1);}
+ E.markDay(p);save();wheel.phase='graded';updateWheel();updateNav();
+}
+
 /* Child mode: a friendly steam train that never loses, collects letters in alphabet order. */
 let trainState=null,trainPrevious=[],trainScope='all',trainTimer=null,trainRunning=false,trainSound=true,voiceStatus='',speechSerial=0,speechBusy=false,speechQueue=[],trainSwipe=null,clipAudio=null,clipContext=null,clipSource=null,engineAudio=null,enginePlaying=false,trainExpanded=false,trainNativeFullscreen=false,speechCurrentId=null,alphabetHoverTimer=null,alphabetHoverTarget=null;
 const audioBuffers=new Map();
@@ -206,9 +316,9 @@ const TRAIN_STEP_MS=420;
 function activeLessonIds(){return D.lessons[Math.min(p.passed.length,6)].letters;}
 function startTrain(scope){
  pauseTrain();stopSpeech();trainScope=scope;
- trainState=G.train(scope==='lesson'?activeLessonIds():D.letters.map(l=>l.id));trainPrevious=[];voiceStatus='';
+ trainState=G.train(scope==='lesson'?activeLessonIds():D.letters.map(l=>l.id),Math.random,learnerMobile()?12:7,6);trainPrevious=[];voiceStatus='';
  if(view==='train'){updateTrainView(true);return;}
- go('train');
+ go('train');if(learnerMobile())toggleTrainFullscreen();
 }
 function pauseTrain(){if(trainTimer!==null){clearTimeout(trainTimer);trainTimer=null;}trainRunning=false;trainSwipe=null;syncTrainSound();}
 function stopSpeech(){
@@ -306,13 +416,14 @@ function updateTrainFullscreen(){
  arena.classList?.toggle('train-expanded',trainExpanded);
  document.body?.classList?.toggle('train-expanded-body',trainExpanded);
  if(button){
-  button.textContent=trainExpanded?'⛶ Свернуть':'⛶ Полный экран';
+  button.textContent=trainExpanded?(learnerMobile()?'⛶ Выход':'⛶ Свернуть'):'⛶ Полный экран';
   button.setAttribute('aria-pressed',String(trainExpanded));
   button.setAttribute('aria-label',trainExpanded?'Выйти из полноэкранного режима':'Открыть игру на весь экран');
  }
 }
 function exitTrainFullscreen(){
  trainExpanded=false;trainNativeFullscreen=false;
+ try{window.screen?.orientation?.unlock?.();}catch{}
  updateTrainFullscreen();
  try{if(document.fullscreenElement===$('#train-arena'))document.exitFullscreen?.()?.catch(()=>{});}catch{}
 }
@@ -322,15 +433,21 @@ function toggleTrainFullscreen(){
  const arena=$('#train-arena');if(!arena)return;
  trainExpanded=true;updateTrainFullscreen();
  // Embedded previews often deny the Fullscreen API: the fixed viewport mode is already active.
- try{arena.requestFullscreen?.()?.catch(()=>{});}catch{}
+ try{const task=arena.requestFullscreen?.();if(task?.then)task.then(()=>{if(learnerMobile()&&view==='train'&&trainExpanded)try{window.screen?.orientation?.lock?.('landscape')?.catch(()=>{});}catch{}}).catch(()=>{});}catch{}
 }
 document.addEventListener('fullscreenchange',()=>{
+ if(view==='wheel'){
+  if(document.fullscreenElement===$('#wheel-arena'))wheelNative=true;
+  else if(wheelNative){wheelNative=false;if(!learnerMobile())setWheelExpanded(false);}
+  return;
+ }
  if(view!=='train')return;
  if(document.fullscreenElement===$('#train-arena')){trainNativeFullscreen=true;trainExpanded=true;}
- else if(trainNativeFullscreen){trainNativeFullscreen=false;trainExpanded=false;}
+ else if(trainNativeFullscreen){trainNativeFullscreen=false;trainExpanded=learnerMobile();}
  updateTrainFullscreen();
 });
 document.addEventListener('visibilitychange',()=>{
+ if(document.hidden&&(view==='wheel'||view==='vowels')){stopReading();stopSpeech();}
  if(document.hidden&&view==='train'&&trainRunning){pauseTrain();updateTrainView();}
  else if(document.hidden&&(view==='alphabet'||view==='study')){cancelAlphabetHover();stopSpeech();}
  else syncTrainSound();
@@ -398,11 +515,11 @@ function trainLast(){
 function trainPage(){
  if(!trainState)return practice();
  const s=trainState;
- return '<section class="train-arena'+(trainExpanded?' train-expanded':'')+'" id="train-arena" aria-label="Игра Паровозик">'+
- '<header class="train-toolbar"><button class="btn secondary train-back" data-action="goto-practice" aria-label="Вернуться в практику">'+icon('back')+'<span>Практика</span></button><h1>Паровозик</h1><div class="train-tools"><button class="btn secondary train-sound" data-action="train-mute" id="train-mute" aria-pressed="'+trainSound+'">'+(trainSound?'♪ Звук включён':'Звук выключен')+'</button><button class="btn secondary train-fullscreen" data-action="train-fullscreen" id="train-fullscreen" aria-pressed="'+trainExpanded+'" aria-label="Открыть игру на весь экран">'+(trainExpanded?'⛶ Свернуть':'⛶ Полный экран')+'</button></div></header>'+
- '<div class="train-layout"><section class="train-field" aria-label="Игровая зона"><div class="train-board" id="train-grid" aria-label="Игровое поле: паровозик и буква">'+trainCells()+'</div><div id="train-complete">'+(s.done?'<div class="train-win" role="status">✦ Все буквы собраны! Молодец!</div>':'')+'</div></section>'+
+ return '<section class="train-arena'+(learnerMobile()?' train-mobile':'')+(trainExpanded?' train-expanded':'')+'" id="train-arena" aria-label="Игра Паровозик">'+
+ '<header class="train-toolbar"><button class="btn secondary train-back" data-action="goto-practice" aria-label="Вернуться в практику">'+icon('back')+'<span>Практика</span></button><h1>Паровозик</h1><div class="train-tools"><button class="btn secondary train-sound" data-action="train-mute" id="train-mute" aria-pressed="'+trainSound+'">'+(trainSound?'♪ Звук включён':'Звук выключен')+'</button><button class="btn secondary train-fullscreen" data-action="train-fullscreen" id="train-fullscreen" aria-pressed="'+trainExpanded+'" aria-label="Открыть игру на весь экран">'+(trainExpanded?(learnerMobile()?'⛶ Выход':'⛶ Свернуть'):'⛶ Полный экран')+'</button></div></header>'+
+ '<div class="train-layout"><section class="train-field" aria-label="Игровая зона"><div class="train-board" id="train-grid" style="--cols:'+s.cols+';--rows:'+s.rows+'" aria-label="Игровое поле: паровозик и буква">'+trainCells()+'</div><div id="train-complete">'+(s.done?'<div class="train-win" role="status">✦ Все буквы собраны! Молодец!</div>':'')+'</div></section>'+
  '<aside class="train-side"><section class="panel train-controls"><div class="train-top"><div><div class="train-count" id="train-count">'+s.caught.length+' / '+s.ids.length+'</div><span class="small">Букв собрано</span></div></div><div id="train-progress">'+bar(s.caught.length,s.ids.length)+'</div><button class="btn block" id="train-toggle" data-action="train-toggle" '+(s.done?'disabled':'')+'>'+(trainRunning?'Пауза':'Поехали!')+'</button><div class="dpad" aria-label="Стрелки для движения">'+[['up','↑','Вверх'],['left','←','Влево'],['down','↓','Вниз'],['right','→','Вправо']].map(([d,c,l])=>'<button class="dpad-key '+d+'" data-action="train-dir" data-value="'+d+'" aria-label="'+l+'" '+(s.done?'disabled':'')+'>'+c+'</button>').join('')+'</div><p class="train-hint small">Стрелки или свайп по полю</p></section>'+
- '<div class="train-details"><section class="panel train-letter-panel"><h2>Последняя буква</h2><div id="train-last" aria-live="polite">'+trainLast()+'</div><p class="small" id="train-voice" role="status">'+voiceStatus+'</p></section><section class="panel train-options"><h2>Сколько букв?</h2><div class="mode-switch train-scope"><button class="mode-option '+(trainScope==='all'?'active':'')+'" data-action="train-new" data-scope="all">Все 28</button><button class="mode-option '+(trainScope==='lesson'?'active':'')+'" data-action="train-new" data-scope="lesson">4 буквы урока</button></div>'+btn(icon('refresh')+' Играть сначала','train-restart','secondary block')+'</section></div></aside></div></section>';
+ '<div class="train-details"><section class="panel train-letter-panel"><h2>Последняя буква</h2><div id="train-last" aria-live="polite">'+trainLast()+'</div><p class="small" id="train-voice" role="status">'+voiceStatus+'</p></section><section class="panel train-options"><h2>Сколько букв?</h2><div class="mode-switch train-scope"><button class="mode-option '+(trainScope==='all'?'active':'')+'" data-action="train-new" data-scope="all">Все 28</button><button class="mode-option '+(trainScope==='lesson'?'active':'')+'" data-action="train-new" data-scope="lesson">4 буквы урока</button></div>'+btn(icon('refresh')+' Играть сначала','train-restart','secondary block')+'</section></div></aside></div><div class="rotate-notice"><div class="rotate-phone" aria-hidden="true">▯</div><h2>Поверните телефон</h2><p>Паровозик играет на горизонтальном экране.</p>'+btn('Выйти в практику','goto-practice','secondary')+'</div></section>';
 }
 function updateTrainStatus(){const voice=$('#train-voice');if(voice)voice.textContent=voiceStatus;}
 function updateTrainView(refreshLast=false){
@@ -429,7 +546,7 @@ function trainTick(){
  updateTrainView(q.caught!==null);trainTimer=setTimeout(trainTick,TRAIN_STEP_MS);
 }
 function beginTrain(dir){
- if(!trainState||trainState.done)return;
+ if(!trainState||trainState.done||(learnerMobile()&&portrait()))return;
  if(dir&&G.DIRS[dir])trainState.dir=dir;
  if(trainRunning){syncTrainSound();return;}
  trainRunning=true;syncTrainSound();trainPrevious=[];updateTrainView();trainTimer=setTimeout(trainTick,TRAIN_STEP_MS);
@@ -447,19 +564,21 @@ function formsPage(){
  (checked?'<div class="feedback '+(ok?'':'wrong')+'" role="status"><h3>'+icon(ok?'check':'alert')+(ok?'Правильно!':'Верная буква: '+l.name)+'</h3><p>'+ar(l.char)+' — '+l.name+'. '+G.positionLabels[q.position]+': '+ar(q.glyph)+'.'+(!l.joinsNext?' Эта буква не соединяется со следующей.':'')+'</p></div><div class="quiz-actions">'+btn('Далее '+icon('arrow'),'forms-next','block')+'</div>':'')+'</div><p class="small" style="margin-top:12px;text-align:center">Без таймера и ограничения попыток. Тренировка не изменяет оценку уроков.</p></section>';
 }
 
+window.addEventListener?.('resize',()=>{if(view==='train'&&learnerMobile()&&portrait()&&trainRunning){pauseTrain();updateTrainView();}});
 function progress(){
  const ids=E.difficultIds(p),days=p.days,set=new Set(days),today=new Date();
  const week=Array.from({length:7},(_,i)=>{const d=new Date(today.getFullYear(),today.getMonth(),today.getDate()-6+i,12),k=E.dayKey(d);return '<div class="week-day '+(set.has(k)?'done ':'')+(i===6?'today':'')+'"><span>'+d.toLocaleDateString('ru-RU',{weekday:'short'})+'</span><span>'+ (set.has(k)?icon('check'):d.getDate())+'</span></div>'}).join('');
  return pageHead('Мой прогресс','Освоенной считается буква, на которую вы ответили верно три раза подряд.')+stats()+
  '<div class="progress-panels"><section class="panel progress-panel"><h2>Алфавит</h2><p>'+E.known(p)+' из 28 букв освоено</p>'+bar(E.known(p),28)+'<div class="chip-list">'+D.letters.filter(l=>p.stats[l.id].streak>=3).map(l=>'<span class="chip">'+ar(l.char)+' '+l.name+'</span>').join('')+'</div></section><section class="panel progress-panel"><h2>Последние 7 дней</h2><div class="week">'+week+'</div><p>Занятия считаются по местной дате устройства.</p></section></div>'+
  '<section class="panel progress-panel"><h2>Трудные буквы</h2>'+(ids.length?'<div class="chip-list">'+ids.map(id=>'<span class="chip">'+ar(D.letters[id].char)+' '+D.letters[id].name+' <small>Ошибок: '+p.stats[id].wrong+' · '+p.stats[id].streak+'/3</small></span>').join('')+'</div><div style="margin-top:13px">'+btn('Повторить трудные','repeat')+'</div>':'<p>Пока нет трудных букв. Они появятся после ошибок в тестах.</p>')+'</section>'+
+ '<section class="panel progress-panel"><h2>Колесо знаний — самопроверка</h2><p>Верных ответов: '+p.wheel.correct+' / '+p.wheel.total+' · лучшая серия: '+p.wheel.best+'</p>'+btn('Открыть колесо','wheel-game','secondary')+'</section>'+
  '<section class="panel progress-panel"><h2>Данные приложения</h2><p>Ваши результаты сохраняются только в этом браузере, без аккаунта и сервера.</p><div style="margin-top:13px">'+btn(icon('refresh')+' Начать заново','reset','secondary')+'</div></section>';
 }
 function render(scroll=false){
  cancelAlphabetHover();
- main.classList?.toggle('train-screen',view==='train');
+ main.classList?.toggle('train-screen',view==='train');main.classList?.toggle('wheel-screen',view==='wheel');
  updateNav();
- const pages={home,lessons,alphabet,study:studyPage,quiz:quizPage,practice,words:wordsPage,exercise:exercisePage,trace:tracePage,train:trainPage,forms:formsPage,progress};
+ const pages={home,lessons,alphabet,study:studyPage,quiz:quizPage,practice,words:wordsPage,exercise:exercisePage,trace:tracePage,train:trainPage,forms:formsPage,wheel:wheelPage,vowels:vowelsPage,progress};
  if(!storageOK) main.innerHTML='<p class="warn" role="alert">Браузер блокирует сохранение. До закрытия приложения результаты доступны, но после обновления могут исчезнуть.</p>';
  else main.innerHTML='';
  main.insertAdjacentHTML('beforeend',(pages[view]||home)());
@@ -473,10 +592,23 @@ function handleAction(b){
  const a=b.dataset.action,id=Number(b.dataset.id);
  switch(a){
  case 'profile':p.profile=b.dataset.profile==='child'?'child':'adult';save();render();break;
- case 'train-game':unlockTrainAudio();if(!trainState||trainState.done)startTrain('all');else go('train');break;
+ case 'train-game':unlockTrainAudio();if(!trainState||trainState.done||(learnerMobile()&&trainState.cols===7))startTrain('all');else{go('train');if(learnerMobile())toggleTrainFullscreen();}break;
+ case 'wheel-game':startWheel();break;
+ case 'wheel-fullscreen':if(learnerMobile()&&wheelExpanded)go('practice');else setWheelExpanded(!wheelExpanded);break;
+ case 'wheel-sound':wheel.sound=!wheel.sound;b.textContent=wheel.sound?'♪ Звук':'Звук выкл.';b.setAttribute('aria-pressed',String(wheel.sound));if(!wheel.sound)stopReading();break;
+ case 'wheel-mode':if(wheel.mode===b.dataset.value)break;cancelWheelSpin();stopReading();stopSpeech();wheel.mode=b.dataset.value;wheel.phase='ready';wheel.index=-1;wheel.rotation=0;wheel.question=null;$('#wheel-visual').innerHTML=wheelSvg();document.querySelectorAll('.wheel-mode').forEach(el=>{el.classList.toggle('active',el.dataset.value===wheel.mode);el.setAttribute('aria-pressed',String(el.dataset.value===wheel.mode));});updateWheel();break;
+ case 'wheel-spin':wheelSpin();break;
+ case 'wheel-reveal':if(wheel.phase==='question'){wheel.phase='answer';updateWheel();}break;
+ case 'wheel-grade':gradeWheel(b.dataset.value==='yes');break;
+ case 'wheel-hear':if(wheel.question){if(Number.isInteger(wheel.question.letter)){stopReading();stopSpeech();unlockTrainAudio(true);speechQueue.push(wheel.question.letter);playNextLetter();}else speakReading(wheel.question.speech);}break;
+ case 'vowel-open':if(D.letters[id])vowelId=id;if(b.dataset.mark!==undefined)vowelMark=Number(b.dataset.mark);go('vowels');break;
+ case 'vowel-mark':stopReading();vowelMark=id;render();break;
+ case 'vowel-shadda':stopReading();shaddaVowel=id;render();break;
+ case 'vowel-hear':speakReading(L.syllable(vowelId,vowelMark,shaddaVowel).speech);break;
+ case 'detail-word-audio':if(L.notes[id])speakReading(L.notes[id].word);break;
  case 'train-new':unlockTrainAudio();startTrain(b.dataset.scope==='lesson'?'lesson':'all');break;
  case 'train-restart':unlockTrainAudio();startTrain(trainScope);break;
- case 'train-fullscreen':toggleTrainFullscreen();break;
+ case 'train-fullscreen':if(learnerMobile()&&trainExpanded)go('practice');else toggleTrainFullscreen();break;
  case 'train-dir':unlockTrainAudio();beginTrain(b.dataset.value);break;
  case 'train-toggle':unlockTrainAudio();if(trainRunning){pauseTrain();updateTrainView();}else beginTrain();break;
  case 'train-mute':trainSound=!trainSound;if(!trainSound)stopSpeech();else unlockTrainAudio();syncTrainSound();updateTrainView();break;
@@ -494,7 +626,7 @@ function handleAction(b){
  case 'open-letter':openLetter(id);break;
  case 'study-back':go(study.origin);break;
  case 'flip':flip();break;
- case 'letter-hear':if(view==='study'&&study)previewLetter(study.ids[study.index]);break;
+ case 'letter-hear':stopReading();if(view==='study'&&study)previewLetter(study.ids[study.index]);break;
  case 'prev':case 'next':case 'jump-card':changeStudyIndex(a==='jump-card'?id:study.index+(a==='next'?1:-1));break;
  case 'start-quiz':requestQuiz(study.lesson);break;
  case 'answer':selectAnswer(id);break;
@@ -520,8 +652,9 @@ function handleAction(b){
  case 'reset':$('#reset-dialog').showModal();break;
  }
 }
+document.addEventListener('change',e=>{if(e.target.id==='vowel-letter'){stopReading();vowelId=Number(e.target.value);render();}});
 document.addEventListener('click',e=>{const b=e.target.closest('button[data-nav],button[data-action]');if(!b||b.disabled)return;if(b.dataset.nav){if(b.dataset.nav==='alphabet')filter='all';go(b.dataset.nav);}else handleAction(b);});
-$('#reset-dialog').addEventListener('close',()=>{if($('#reset-dialog').returnValue==='reset'){const profile=p.profile;pauseTrain();stopSpeech();p=E.blank();p.profile=profile;save();study=null;exercise=null;trainState=null;trainPrevious=[];formsState=null;wordRevealed.clear();go('home');toast('Прогресс очищен.');}});
+$('#reset-dialog').addEventListener('close',()=>{if($('#reset-dialog').returnValue==='reset'){const profile=p.profile;pauseTrain();stopSpeech();p=E.blank();p.profile=profile;save();study=null;exercise=null;trainState=null;trainPrevious=[];formsState=null;cancelWheelSpin();wheel.phase='ready';wheel.index=-1;wheel.rotation=0;wheel.question=null;wordRevealed.clear();go('home');toast('Прогресс очищен.');}});
 document.addEventListener('pointerdown',e=>{
  if(view!=='train'||!e.target.closest('#train-grid')||trainSwipe!==null)return;
  unlockTrainAudio();trainSwipe={id:e.pointerId,x:e.clientX,y:e.clientY};
@@ -537,10 +670,11 @@ document.addEventListener('pointermove',e=>{
 const endTrainSwipe=e=>{if(trainSwipe?.id===e.pointerId)trainSwipe=null;};
 document.addEventListener('pointerup',endTrainSwipe);
 document.addEventListener('pointercancel',endTrainSwipe);
-document.addEventListener('keydown',e=>{if(e.altKey||e.ctrlKey||e.metaKey||e.repeat||$('#reset-dialog').open)return;if(view==='train'){
+document.addEventListener('keydown',e=>{if(e.altKey||e.ctrlKey||e.metaKey||e.repeat||$('#reset-dialog').open)return;if(view==='wheel'&&e.key==='Escape'&&wheelExpanded){e.preventDefault();setWheelExpanded(false);return;}if(view==='train'){
  if(e.key==='Escape'&&trainExpanded){e.preventDefault();exitTrainFullscreen();return;}
  const map={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',w:'up',s:'down',a:'left',d:'right'};
  if(map[e.key]){e.preventDefault();unlockTrainAudio();beginTrain(map[e.key]);}return;
  }if(view==='study'&&(e.key==='ArrowRight'||e.key==='ArrowLeft')){e.preventDefault();changeStudyIndex(study.index+(e.key==='ArrowRight'?1:-1));}});
 save();render();
 })();
+

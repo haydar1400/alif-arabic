@@ -7,22 +7,23 @@
   const DIRS={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]};
   const same=(a,b)=>a&&b&&a.x===b.x&&a.y===b.y;
   function place(s,rng=Math.random){
-    const free=[];for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++)if(!s.body.some(p=>p.x===x&&p.y===y))free.push({x,y});
+    const free=[];for(let y=0;y<s.rows;y++)for(let x=0;x<s.cols;x++)if(!s.body.some(p=>p.x===x&&p.y===y))free.push({x,y});
     // Separate successive targets so children have time to steer and hear each label.
-    const h=s.body[0],distance=p=>{const x=Math.abs(p.x-h.x),y=Math.abs(p.y-h.y);return Math.min(x,COLS-x)+Math.min(y,ROWS-y);};
+    const h=s.body[0],distance=p=>{const x=Math.abs(p.x-h.x),y=Math.abs(p.y-h.y);return Math.min(x,s.cols-x)+Math.min(y,s.rows-y);};
     const far=free.filter(p=>distance(p)>=4),pool=far.length?far:free;
     return pool[Math.min(pool.length-1,Math.floor(rng()*pool.length))];
   }
-  function train(ids=D.letters.map(l=>l.id),rng=Math.random){
+  function train(ids=D.letters.map(l=>l.id),rng=Math.random,cols=COLS,rows=ROWS){
+    cols=Math.max(7,Math.min(14,Math.floor(cols)||COLS));rows=Math.max(5,Math.min(9,Math.floor(rows)||ROWS));
     const ordered=[...new Set(ids)].filter(id=>Number.isInteger(id)&&id>=0&&id<28);
     if(!ordered.length)throw Error('At least one letter required');
-    const s={cols:COLS,rows:ROWS,ids:ordered,body:Array.from({length:WAGONS+1},(_,i)=>({x:WAGONS-i,y:3})),dir:'right',caught:[],food:null,last:null,done:false};
+    const s={cols,rows,ids:ordered,body:Array.from({length:WAGONS+1},(_,i)=>({x:WAGONS-i,y:Math.floor(rows/2)})),dir:'right',caught:[],food:null,last:null,done:false};
     s.food={...place(s,rng),id:ordered[0]};return s;
   }
   function step(s,direction=s.dir,rng=Math.random){
     if(s.done)return {caught:null,done:true};
     if(DIRS[direction])s.dir=direction;
-    const [dx,dy]=DIRS[s.dir],h=s.body[0],head={x:(h.x+dx+COLS)%COLS,y:(h.y+dy+ROWS)%ROWS};
+    const [dx,dy]=DIRS[s.dir],h=s.body[0],head={x:(h.x+dx+s.cols)%s.cols,y:(h.y+dy+s.rows)%s.rows};
     const eat=same(head,s.food),id=eat?s.food.id:null;
     s.body.unshift(head);
     s.body.pop(); // fixed train: one locomotive and three wagons, even after collecting a letter
@@ -33,19 +34,19 @@
   }
   function towards(s){
     if(!s.food)return s.dir;
-    const h=s.body[0],f=s.food,dx=(f.x-h.x+COLS)%COLS,dy=(f.y-h.y+ROWS)%ROWS;
-    if(dx)return dx<=COLS/2?'right':'left';
-    if(dy)return dy<=ROWS/2?'down':'up';
+    const h=s.body[0],f=s.food,dx=(f.x-h.x+s.cols)%s.cols,dy=(f.y-h.y+s.rows)%s.rows;
+    if(dx)return dx<=s.cols/2?'right':'left';
+    if(dy)return dy<=s.rows/2?'down':'up';
     return s.dir;
   }
   function wagonDirection(s,i){
     if(i===0)return s.dir;
     const a=s.body[i],b=s.body[i-1];
     if(!a||!b)return s.dir;
-    if((a.x+1)%COLS===b.x&&a.y===b.y)return 'right';
-    if((a.x+COLS-1)%COLS===b.x&&a.y===b.y)return 'left';
-    if((a.y+1)%ROWS===b.y&&a.x===b.x)return 'down';
-    if((a.y+ROWS-1)%ROWS===b.y&&a.x===b.x)return 'up';
+    if((a.x+1)%s.cols===b.x&&a.y===b.y)return 'right';
+    if((a.x+s.cols-1)%s.cols===b.x&&a.y===b.y)return 'left';
+    if((a.y+1)%s.rows===b.y&&a.x===b.x)return 'down';
+    if((a.y+s.rows-1)%s.rows===b.y&&a.x===b.x)return 'up';
     return s.dir;
   }
   const positionLabels={initial:'В начале слова',medial:'В середине слова',final:'В конце слова'};
@@ -73,3 +74,4 @@
   const api={COLS,ROWS,WAGONS,DIRS,train,step,towards,wagonDirection,formsGame,formsAnswer,formsNext,positionLabels};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.ALIF_GAMES=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
+
