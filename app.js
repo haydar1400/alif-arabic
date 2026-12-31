@@ -205,11 +205,12 @@ function bindCanvas(){
  c.addEventListener('pointerup',end);c.addEventListener('pointercancel',end);traceHasInk=false;
 }
 /* Expanded learning cards, vowel workshop and adult Wheel of Knowledge. */
-let vowelId=1,vowelMark=0,shaddaVowel=0,vowelVoiceSerial=0,vowelVoiceTimer=null;
+let vowelId=1,vowelMark=0,shaddaVowel=0,vowelVoiceSerial=0,vowelVoiceTimer=null,readingAudio=null;
 const learnerMobile=()=>!!window.matchMedia?.('(pointer: coarse) and (hover: none)')?.matches && Math.min(window.innerWidth,window.innerHeight)<=900;
 const portrait=()=>window.innerHeight>window.innerWidth;
 function stopReading(){
  vowelVoiceSerial++;if(vowelVoiceTimer!==null){clearTimeout(vowelVoiceTimer);vowelVoiceTimer=null;}
+ if(readingAudio){try{readingAudio.pause();readingAudio.currentTime=0;}catch{}readingAudio=null;}
  try{window.speechSynthesis?.cancel();}catch{}
 }
 function voiceMessage(text){const node=$('#reading-status');if(node)node.textContent=text;}
@@ -228,16 +229,32 @@ function speakReading(text){
   synth.speak(u);
  }catch{voiceMessage('Не удалось воспроизвести системный голос.');}
 }
+// Fixed recordings for the exact letter + selected mark. Do not send syllables to OS TTS.
+function hasVowelClip(id,mark){return !!window.ALIF_HARAKAT_CLIPS?.[mark]?.[id];}
+function playVowel(id,mark){
+ stopReading();stopSpeech();
+ const clip=window.ALIF_HARAKAT_CLIPS?.[mark]?.[id];
+ if(!clip){voiceMessage('Для этого знака пока доступно письменное упражнение.');return;}
+ const serial=vowelVoiceSerial;
+ const finish=message=>{if(serial!==vowelVoiceSerial)return;if(vowelVoiceTimer!==null){clearTimeout(vowelVoiceTimer);vowelVoiceTimer=null;}readingAudio=null;voiceMessage(message);};
+ try{
+  const a=new window.Audio(clip);readingAudio=a;voiceMessage('Воспроизведение записи…');
+  a.onended=()=>finish('Повторите сочетание.');
+  const fail=()=>finish('Не удалось воспроизвести запись. Нажмите ещё раз.');a.onerror=fail;
+  vowelVoiceTimer=setTimeout(()=>{if(serial===vowelVoiceSerial){stopReading();voiceMessage('Не удалось воспроизвести запись. Нажмите ещё раз.');}},8000);
+  const task=a.play();if(task?.catch)task.catch(fail);
+ }catch{finish('Не удалось воспроизвести запись. Нажмите ещё раз.');}
+}
 function letterDetails(l){
  const n=L.notes[l.id],v=[0,1,2].map(i=>{const s=L.syllable(l.id,i);return '<button class="vowel-mini" data-action="vowel-open" data-id="'+l.id+'" data-mark="'+i+'">'+ar(s.glyph)+'<small>'+L.marks[i].name+'</small></button>'}).join('');
- return '<section class="panel letter-details"><details><summary>Подробнее о букве '+ar(l.char)+'</summary><div class="detail-body"><div class="letter-info-title">'+ar(l.arabicName)+'<strong>'+l.name+' · '+groupName(l.group)+'</strong></div><h3>Как произносить</h3><p>'+n.articulation+'</p><p class="small">'+n.tip+'</p><h3>Формы написания</h3><div class="detail-forms">'+[['isolated','Отдельно'],['initial','Начало'],['medial','Середина'],['final','Конец']].map(([k,label])=>'<div>'+ar(l.forms[k])+'<small>'+label+'</small></div>').join('')+'</div>'+(!l.joinsNext?'<p class="small">Не соединяется со следующей буквой; средняя форма возможна только как конечная часть соединения.</p>':'')+'<h3>С огласовками</h3><div class="vowel-mini-row">'+v+'</div><h3>Пример слова</h3><div class="example-line">'+ar(n.word)+'<span>'+n.translation+'</span>'+btn('♪ Слово','detail-word-audio','secondary','data-id="'+l.id+'"')+'</div><p class="small" id="reading-status" role="status"></p><p class="small">'+(l.group==='sun'?'Солнечная: лям определённого артикля ال не произносится отдельно, следующий согласный удваивается.':'Лунная: лям определённого артикля ال произносится.')+'</p></div></details></section>';
+ return '<section class="panel letter-details"><details><summary>Подробнее о букве '+ar(l.char)+'</summary><div class="detail-body"><div class="letter-info-title">'+ar(l.arabicName)+'<strong>'+l.name+' · '+groupName(l.group)+'</strong></div><h3>Как произносить</h3><p>'+n.articulation+'</p><p class="small">'+n.tip+'</p><h3>Формы написания</h3><div class="detail-forms">'+[['isolated','Отдельно'],['initial','Начало'],['medial','Середина'],['final','Конец']].map(([k,label])=>'<div>'+ar(l.forms[k])+'<small>'+label+'</small></div>').join('')+'</div>'+(!l.joinsNext?'<p class="small">Не соединяется со следующей буквой; средняя форма возможна только как конечная часть соединения.</p>':'')+'<h3>С огласовками</h3><div class="vowel-mini-row">'+v+'</div><h3>Пример слова</h3><div class="example-line">'+ar(n.word)+'<span>'+n.translation+'</span>'+btn('♪ Слово (системный голос)','detail-word-audio','secondary','data-id="'+l.id+'"')+'</div><p class="small" id="reading-status" role="status"></p><p class="small">'+(l.group==='sun'?'Солнечная: лям определённого артикля ال не произносится отдельно, следующий согласный удваивается.':'Лунная: лям определённого артикля ال произносится.')+'</p></div></details></section>';
 }
 function vowelsPage(){
- const l=D.letters[vowelId],s=L.syllable(vowelId,vowelMark,shaddaVowel),m=s.mark;
+ const l=D.letters[vowelId],s=L.syllable(vowelId,vowelMark,shaddaVowel),m=s.mark,recorded=hasVowelClip(vowelId,vowelMark);
  return pageHead('Огласовки','Выберите букву и знак, произнесите сочетание и сравните с образцом.',btn(icon('back')+' Практика','goto-practice','secondary'))+
  '<div class="vowel-workshop"><section class="panel vowel-work-controls"><label for="vowel-letter">Буква</label><select id="vowel-letter">'+D.letters.map(a=>'<option value="'+a.id+'" '+(a.id===vowelId?'selected':'')+'>'+a.char+' — '+a.name+'</option>').join('')+'</select><h2>Выберите знак</h2><div class="mark-grid">'+L.marks.map((a,i)=>'<button class="mark-btn '+(i===vowelMark?'active':'')+'" data-action="vowel-mark" data-id="'+i+'" aria-pressed="'+(i===vowelMark)+'">'+ar('◌'+a.sign)+'<span>'+a.name+'</span></button>').join('')+'</div>'+
  (vowelMark===4?'<label>Гласный после удвоения</label><div class="mark-grid shadda-grid">'+L.marks.slice(0,3).map((a,i)=>'<button class="mark-btn '+(i===shaddaVowel?'active':'')+'" data-action="vowel-shadda" data-id="'+i+'" aria-pressed="'+(i===shaddaVowel)+'">'+ar('◌'+a.sign)+'<span>'+a.name+'</span></button>').join('')+'</div>':'')+'</section>'+
- '<section class="panel vowel-result"><div class="vowel-display '+l.group+'"><span>'+l.name+' · '+m.name+'</span>'+ar(s.glyph,'vowel-big')+'<strong>Чтение: '+s.reading+'</strong></div><h2>'+m.name+'</h2><p>'+m.rule+'</p>'+(vowelMark===3||vowelMark===4?'<p>Сочетание для чтения: '+ar(s.context)+'</p>':'')+(vowelId===0?'<p class="small">Для коротких гласных показана хамза на алифе (أ / إ), а не голый алиф долготы.</p>':'')+'<div class="vowel-example"><span>Пример</span>'+ar(s.example)+'</div>'+btn('♪ '+(vowelMark>=5?'Послушать пример':'Послушать сочетание'),'vowel-hear','block')+'<p class="small">Системный арабский голос. Латинская запись — только ориентир: ḥ/ʿ — глоточные, ṣ/ḍ/ṭ/ẓ — тяжёлые, th/dh — межзубные. Системный голос может читать окончания неявно.</p><p class="small" id="reading-status" role="status"></p></section></div>';
+ '<section class="panel vowel-result"><div class="vowel-display '+l.group+'"><span>'+l.name+' · '+m.name+'</span>'+ar(s.glyph,'vowel-big')+'<strong>Чтение: '+s.reading+'</strong></div><h2>'+m.name+'</h2><p>'+m.rule+'</p>'+(vowelMark===3||vowelMark===4?'<p>Сочетание для чтения: '+ar(s.context)+'</p>':'')+(vowelId===0?'<p class="small">Для коротких гласных показана хамза на алифе (أ / إ), а не голый алиф долготы.</p>':'')+'<div class="vowel-example"><span>'+(vowelMark>=5?'Пример слова':'Пример')+'</span>'+ar(s.example)+'</div>'+(recorded?btn('♪ Послушать сочетание','vowel-hear','block'):'<p class="small">Для этого знака пока доступно письменное упражнение; отдельная запись ещё не добавлена.</p>')+'<p class="small">'+(recorded?'Встроенная запись сочетания, без системного голоса. ':'')+'Латинская запись — только ориентир: ḥ/ʿ — глоточные, ṣ/ḍ/ṭ/ẓ — тяжёлые, th/dh — межзубные.</p><p class="small" id="reading-status" role="status"></p></section></div>';
 }
 const wheelModes=[['letters','Алфавит'],['vowels','Огласовки'],['forms','Формы'],['words','Слова']];
 let wheel={mode:'letters',index:-1,rotation:0,phase:'ready',question:null,sound:true},wheelTimer=null,wheelClickTimer=null,wheelExpanded=false,wheelNative=false,wheelAudio=null;
@@ -257,9 +274,9 @@ function wheelQuestionMarkup(){
  let content='<p class="wheel-instruction">Вращайте колесо: случайное задание появится здесь.</p><div class="wheel-symbol">✦</div>';
  if(wheel.phase==='spinning')content='<p class="wheel-instruction" role="status">Колесо вращается…</p><div class="wheel-symbol">✦</div>';
  else if(q){content='<p class="wheel-instruction">'+(wheel.mode==='letters'?'Назовите букву':wheel.mode==='forms'?'Узнайте букву по её форме':wheel.mode==='words'?'Прочитайте слово вслух':'Прочитайте сочетание вслух')+'</p>'+ar(q.glyph,'wheel-prompt')+
- (wheel.phase==='question'?btn('Проверить ответ','wheel-reveal','block'):'<div class="wheel-answer" role="status"><strong>'+q.answer+'</strong>'+(q.example?'<span>Пример для озвучивания: '+ar(q.example)+'</span>':'')+btn('♪ Послушать','wheel-hear','secondary block')+'<p class="small" id="reading-status" role="status"></p></div>'+
+ (wheel.phase==='question'?btn('Проверить ответ','wheel-reveal','block'):'<div class="wheel-answer" role="status"><strong>'+q.answer+'</strong>'+(q.example?'<span>Пример слова: '+ar(q.example)+'</span>':'')+btn(wheel.mode==='words'?'♪ Послушать (системный голос)':'♪ Послушать','wheel-hear','secondary block')+'<p class="small" id="reading-status" role="status"></p></div>'+
  (wheel.phase==='answer'?'<div class="wheel-grade">'+btn('✓ Правильно','wheel-grade','block','data-value="yes"')+btn('Повторить','wheel-grade','secondary block','data-value="no"')+'</div>':'<p class="wheel-saved" role="status">Результат сохранён</p>'));}
- return '<div class="wheel-stats"><span>Верно <strong>'+w.correct+'/'+w.total+'</strong></span><span>Серия <strong>'+w.run+'</strong></span><span>Рекорд <strong>'+w.best+'</strong></span></div><div class="wheel-task">'+content+'</div>'+btn('⟳ Вращать колесо','wheel-spin','block',wheel.phase==='ready'||wheel.phase==='graded'?'':'disabled')+'<p class="wheel-note">Самопроверка · без ставок и таймера. Ошибочные задания возвращаются чаще.</p>';
+ return '<div class="wheel-stats"><span>Верно <strong>'+w.correct+'/'+w.total+'</strong></span><span>Серия <strong>'+w.run+'</strong></span><span>Рекорд <strong>'+w.best+'</strong></span></div><div class="wheel-task">'+content+'</div>'+btn('⟳ Вращать колесо','wheel-spin','block',wheel.phase==='ready'||wheel.phase==='graded'?'':'disabled')+'<p class="wheel-note">Самопроверка · без ставок и таймера. Ошибочные задания возвращаются чаще.'+(wheel.mode==='vowels'?' Шесть знаков со встроенными записями.':'')+'</p>';
 }
 function wheelPage(){
  return '<section id="wheel-arena" class="wheel-arena'+(wheelExpanded?' wheel-expanded':'')+'" aria-label="Колесо знаний"><header class="wheel-toolbar"><button class="btn secondary" data-action="goto-practice" aria-label="Выйти из колеса">'+icon('back')+' Выход</button><h1>Колесо знаний</h1><div><button class="btn secondary" data-action="wheel-sound" aria-pressed="'+wheel.sound+'">'+(wheel.sound?'♪ Звук':'Звук выкл.')+'</button><button id="wheel-fullscreen" class="btn secondary" data-action="wheel-fullscreen" aria-pressed="'+wheelExpanded+'">'+(wheelExpanded?(learnerMobile()?'⛶ Выход':'⛶ Свернуть'):'⛶ Полный экран')+'</button></div></header><div class="wheel-modes" role="group" aria-label="Уровень">'+wheelModes.map(([id,label])=>'<button class="wheel-mode '+(wheel.mode===id?'active':'')+'" data-action="wheel-mode" data-value="'+id+'" aria-pressed="'+(wheel.mode===id)+'">'+label+'</button>').join('')+'</div><div class="wheel-layout"><div id="wheel-visual">'+wheelSvg()+'</div><section id="wheel-panel" class="wheel-panel">'+wheelQuestionMarkup()+'</section></div></section>';
@@ -600,11 +617,11 @@ function handleAction(b){
  case 'wheel-spin':wheelSpin();break;
  case 'wheel-reveal':if(wheel.phase==='question'){wheel.phase='answer';updateWheel();}break;
  case 'wheel-grade':gradeWheel(b.dataset.value==='yes');break;
- case 'wheel-hear':if(wheel.question){if(Number.isInteger(wheel.question.letter)){stopReading();stopSpeech();unlockTrainAudio(true);speechQueue.push(wheel.question.letter);playNextLetter();}else speakReading(wheel.question.speech);}break;
- case 'vowel-open':if(D.letters[id])vowelId=id;if(b.dataset.mark!==undefined)vowelMark=Number(b.dataset.mark);go('vowels');break;
+ case 'wheel-hear':if(wheel.question&&['answer','graded'].includes(wheel.phase)){if(Number.isInteger(wheel.question.vowelLetter)){playVowel(wheel.question.vowelLetter,wheel.question.vowelMark);}else if(Number.isInteger(wheel.question.letter)){stopReading();stopSpeech();unlockTrainAudio(true);speechQueue.push(wheel.question.letter);playNextLetter();}else speakReading(wheel.question.speech);}break;
+ case 'vowel-open':stopReading();if(D.letters[id])vowelId=id;if(b.dataset.mark!==undefined)vowelMark=Number(b.dataset.mark);go('vowels');break;
  case 'vowel-mark':stopReading();vowelMark=id;render();break;
  case 'vowel-shadda':stopReading();shaddaVowel=id;render();break;
- case 'vowel-hear':speakReading(L.syllable(vowelId,vowelMark,shaddaVowel).speech);break;
+ case 'vowel-hear':playVowel(vowelId,vowelMark);break;
  case 'detail-word-audio':if(L.notes[id])speakReading(L.notes[id].word);break;
  case 'train-new':unlockTrainAudio();startTrain(b.dataset.scope==='lesson'?'lesson':'all');break;
  case 'train-restart':unlockTrainAudio();startTrain(trainScope);break;

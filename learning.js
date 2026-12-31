@@ -44,6 +44,7 @@ const marks=[
  {key:'tanwin-u',sign:'ٌ',name:'Танвин ун',ending:'un',rule:'Окончание -un в связном чтении. При остановке чтение может измениться.',example:'بَابٌ'}
 ];
 const vocalWords=[['بَاب','bāb'],['بَيْت','bayt'],['كِتَاب','kitāb'],['قَلَم','qalam'],['شَمْس','shams'],['قَمَر','qamar'],['مَاء','māʾ'],['خُبْز','khubz'],['مَسْجِد','masjid'],['مَدْرَسَة','madrasa']].map(([text,reading],id)=>({text,reading,translation:D.words[id].translation}));
+const recordedMarks=[0,1,2,5,6,7];
 const endingWords=['مَاء','بَاب','بَيْت','بَحْث','ثَلْج','صُبْح','شَيْخ','وَلَد','تِلْمِيذ','قَمَر','خُبْز','جَرَس','عُشّ','قَمِيص','مَرَض','خَطّ','حَظّ','شَمْع','دِمَاغ','أَنْف','طَرِيق','مَلِك','جَمَل','قَلَم','لَبَن','وَجْه','دَلْو','حَيّ'];
 function syllable(id,markIndex,vowel=0){
  const m=marks[markIndex],v=marks[vowel],l=D.letters[id],c= id===0?(markIndex===1||markIndex===6||markIndex===4&&vowel===1?'إ':'أ'):l.char,s=notes[id].sound;
@@ -53,14 +54,14 @@ function syllable(id,markIndex,vowel=0){
  const context=markIndex===3||markIndex===4?carrier+glyph:glyph;
  const prefix=id===0?'ra':'a';
  const reading=markIndex===3?prefix+s:markIndex===4?prefix+s+s+v.ending:s+m.ending;
- // For tanwin, speech model uses a real word rather than spelling an isolated ending.
+ // A word is an illustration of tanwin spelling, not the sound sample.
  const example=markIndex>=5?endingWords[id]+m.sign+(markIndex===5&&id!==0?'ا':''):markIndex>=3?context:glyph;
- return {glyph,context,reading,speech:example,mark:m,example};
+ return {glyph,context,reading,speech:context,mark:m,example,recorded:recordedMarks.includes(markIndex)};
 }
 function wheelQuestion(mode,index,rng=Math.random){
  if(mode==='words'){const w=vocalWords[index];return {glyph:w.text,answer:w.reading+' — '+w.translation,speech:w.text};}
  const l=D.letters[index];
- if(mode==='vowels'){const m=Math.floor(rng()*marks.length),v=Math.floor(rng()*3),s=syllable(index,m,v);return {glyph:s.context,answer:s.reading+' · '+s.mark.name+(m===4?' + '+marks[v].name:''),speech:s.speech,example:m>=5?s.example:null};}
+ if(mode==='vowels'){const m=recordedMarks[Math.min(recordedMarks.length-1,Math.floor(rng()*recordedMarks.length))],s=syllable(index,m);return {glyph:s.glyph,answer:s.reading+' · '+s.mark.name,vowelLetter:index,vowelMark:m,example:m>=5?s.example:null};}
  if(mode==='forms'){const k=['initial','medial','final'][Math.floor(rng()*3)];return {glyph:l.forms[k],answer:l.name,letter:index};}
  return {glyph:l.char,answer:l.name,letter:index};
 }
@@ -68,6 +69,6 @@ function pick(count,errors,last,rng=Math.random){
  const pool=[];for(let i=0;i<count;i++)if(i!==last||count===1){const weight=1+Math.min(4,Math.max(0,Number(errors[i])||0));for(let n=0;n<weight;n++)pool.push(i);}
  return pool[Math.min(pool.length-1,Math.floor(rng()*pool.length))];
 }
-const api={notes,marks,vocalWords,syllable,wheelQuestion,pick};
+const api={notes,marks,recordedMarks,vocalWords,syllable,wheelQuestion,pick};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.ALIF_LEARNING=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

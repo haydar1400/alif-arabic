@@ -2,7 +2,7 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
-const sources=['data.js','engine.js','games.js','learning.js','voice-data.js','train-audio.js','app.js'].map(x=>fs.readFileSync(path.join(__dirname,'..',x),'utf8'));
+const sources=['data.js','engine.js','games.js','learning.js','voice-data.js','train-audio.js',...['fatha','kasra','damma','tanwin-a','tanwin-i','tanwin-u'].map(n=>'assets/harakat/'+n+'.js'),'app.js'].map(x=>fs.readFileSync(path.join(__dirname,'..',x),'utf8'));
 function boot(previous=null,voices=[{lang:'ru-RU',localService:true},{lang:'ar-SA',localService:false},{lang:'ar-EG',localService:true},{lang:'ar-SA',localService:true}],holdAudio=false,failNative=false,nativeFullscreen=false,mobile=false){
  const nodes={},handlers={},state={data:previous};
  function node(s){
@@ -385,14 +385,28 @@ test('Ta and To recordings are mutually reassigned after user listening feedback
 });
 
 
-test('v1.1 details and 8-mark workshop: audio uses Arabic system voice, no voice shows fallback',()=>{
+test('v1.1.1 details and 8-mark workshop: six recorded signs, two written-only, no OS voice needed',()=>{
  const a=boot();a.nav('alphabet');a.click('open-letter',{id:'2'});assert.match(a.html(),/Подробнее о букве/);assert.match(a.html(),/Две точки сверху/);
  a.click('vowel-open',{id:'2',mark:'0'});assert.match(a.html(),/تَ/);
  for(let i=0;i<8;i++){a.click('vowel-mark',{id:String(i)});assert.match(a.html(),/vowel-big/);}
- a.click('vowel-mark',{id:'4'});a.click('vowel-shadda',{id:'1'});assert.match(a.html(),/تِّ/);
- a.click('vowel-hear');assert.equal(a.spoken.at(-1),'أَتِّ');
+ a.click('vowel-mark',{id:'4'});a.click('vowel-shadda',{id:'1'});assert.match(a.html(),/تِّ/);assert.doesNotMatch(a.html(),/data-action="vowel-hear"/);
+ const count=a.played.length;a.click('vowel-hear');assert.equal(a.played.length,count);assert.equal(a.spoken.length,0);assert.match(a.node('#reading-status').textContent,/письменное/);
  a.handlers.change({target:{id:'vowel-letter',value:'0'}});assert.match(a.html(),/إِّ/);
- const b=boot(null,null);b.click('vowel-open',{id:'1'});b.click('vowel-hear');assert.match(b.node('#reading-status').textContent,/Арабский голос недоступен/);
+ const b=boot(null,null);b.click('vowel-open',{id:'1',mark:'0'});b.click('vowel-hear');assert.equal(b.played.at(-1),b.ctx.ALIF_HARAKAT_CLIPS[0][1]);assert.equal(b.spoken.length,0);
+});
+test('all 168 recorded combinations play their own clip, not whole words or letter names',()=>{
+ const a=boot(null,null);a.click('vowel-open',{id:'0',mark:'0'});
+ for(let letter=0;letter<28;letter++)for(const mark of [0,1,2,5,6,7]){
+  a.handlers.change({target:{id:'vowel-letter',value:String(letter)}});a.click('vowel-mark',{id:String(mark)});assert.match(a.html(),/Послушать сочетание/);
+  a.click('vowel-hear');assert.equal(a.played.at(-1),a.ctx.ALIF_HARAKAT_CLIPS[mark][letter]);
+ }
+ assert.equal(a.played.length,168);assert.equal(a.spoken.length,0);
+});
+test('wheel harakat answer uses same recording regardless of system voices; no playback before reveal',()=>{
+ const a=boot(null,null);a.click('wheel-game');a.click('wheel-mode',{value:'vowels'});a.click('wheel-spin');a.runWheel();a.click('wheel-hear');assert.equal(a.played.length,0);
+ const shown=a.node('#wheel-panel').innerHTML.match(/class="ar wheel-prompt"[^>]*>([^<]+)<\/span>/)[1];
+ const L=a.ctx.ALIF_LEARNING;let expected;for(let i=0;i<28;i++)for(const m of L.recordedMarks)if(L.syllable(i,m).glyph===shown)expected=a.ctx.ALIF_HARAKAT_CLIPS[m][i];assert(expected);
+ a.click('wheel-reveal');a.click('wheel-hear');assert.equal(a.played.at(-1),expected);assert.equal(a.spoken.length,0);
 });
 test('v1.1 wheel: animation timer, all modes, grading once, separate persistence, resume desktop fullscreen',()=>{
  let a=boot();a.click('wheel-game');assert.match(a.html(),/Колесо знаний/);
